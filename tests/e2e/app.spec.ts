@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import crypto from 'crypto'
+import { installInquiryChallenge } from './inquiry-challenge'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import jwt from 'jsonwebtoken'
@@ -579,6 +580,45 @@ async function seedDatabase(page: Page) {
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: /upsert portal starter content/i }).click()
   await expect(page.getByText(/portal starter content upserted/i)).toBeVisible({ timeout: 120000 })
+}
+
+async function verifyAdminInquiryLinks(page: Page) {
+  for (const collection of ['inquiries', 'sponsorInquiries']) {
+    await page.goto(`/admin/collections/${collection}/create`)
+    await page.locator('input[name="name"]').fill('Admin link regression fixture')
+    await page.locator('input[name="email"]').fill(`${crypto.randomUUID()}@example.com`)
+    if (collection === 'inquiries') {
+      await page.locator('#field-type').getByRole('combobox').click()
+      await page.getByRole('option', { name: 'General guild inquiry', exact: true }).click()
+      await page.locator('textarea[name="message"]').fill('Admin inquiry with a link.')
+    } else {
+      await page.locator('input[name="organization"]').fill('Local fixture')
+      await page.locator('textarea[name="opportunity"]').fill('Admin sponsor inquiry with a link.')
+    }
+    await page.getByRole('button', { name: 'Add Link', exact: true }).click()
+    await page.locator('input[name="links.0.label"]').fill('Fixture')
+    await page.locator('input[name="links.0.url"]').fill('https://example.com/')
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/api/${collection}`) && response.request().method() === 'POST',
+    )
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    const response = await saved
+    expect(response.status()).toBe(201)
+    // Assert the actual admin link row ID was sent and replaced on create.
+    const form = await new Response(response.request().postData(), {
+      headers: { 'content-type': response.request().headers()['content-type'] },
+    }).formData()
+    const submitted = JSON.parse(String(form.get('_payload')))
+    expect(submitted.links[0].id).toEqual(expect.any(String))
+    const { doc } = await response.json()
+    expect(doc.links).toHaveLength(1)
+    expect(doc.links[0]).toMatchObject({ label: 'Fixture', url: 'https://example.com/' })
+    expect(doc.links[0].id).not.toBe(submitted.links[0].id)
+    await expect(page).toHaveURL(new RegExp(`/admin/collections/${collection}/${doc.id}$`))
+    await page.reload()
+    await expect(page.locator('input[name="links.0.url"]')).toHaveValue('https://example.com/')
+  }
 }
 
 async function loginPortalUser(page: Page, email: string, password: string) {
@@ -3502,6 +3542,7 @@ async function verifyAgentRegistrationFlow(page: Page) {
 
 async function submitSponsorInquiry(publicPage: Page, adminPage: Page) {
   await installPlausibleCapture(publicPage)
+  await installInquiryChallenge(publicPage)
   await publicPage.goto('/sponsor')
   await expect(
     publicPage.getByRole('heading', { name: 'Bring an opportunity to the cohort.' }),
@@ -3559,6 +3600,7 @@ async function submitSponsorInquiry(publicPage: Page, adminPage: Page) {
 }
 
 async function submitGeneralInquiry(publicPage: Page, adminPage: Page) {
+  await installInquiryChallenge(publicPage)
   const suffix = Date.now()
   const email = `inquiry-${suffix}@example.com`
 
@@ -3597,7 +3639,7 @@ async function submitGeneralInquiry(publicPage: Page, adminPage: Page) {
   })
 
   await publicPage.getByRole('button', { name: /start inquiry/i }).click()
-  await expect(publicPage.getByText('Temporary test failure.')).toBeVisible()
+  await expect(publicPage.getByText(/Inquiry submission is temporarily unavailable/)).toBeVisible()
   await publicPage.getByRole('button', { name: /start inquiry/i }).click()
 
   await expect(
@@ -6447,6 +6489,9 @@ test('isolated cohort cards show current and next with separate commitments', as
 test('supports onboarding, seeding, and comment moderation', async ({ browser, page }) => {
   await createFirstAdmin(page)
   await seedDatabase(page)
+  await test.step('admin inquiry links persist in both collections', async () => {
+    await verifyAdminInquiryLinks(page)
+  })
   await verifyOrdinaryContentHeaderThemes(browser)
   await verifyDashboardBrief(page)
   await verifyInboxAndNotificationPreferences(page)
