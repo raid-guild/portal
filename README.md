@@ -283,6 +283,8 @@ removing the feedback route or admin collection.
 
 The Playwright suite boots a fresh PostgreSQL container, builds the app from scratch, creates the first admin user through the onboarding UI, upserts the portal starter content, submits a public comment, approves it in the admin UI, and verifies it appears on the public post page.
 
+The admin inquiry link checks run after onboarding creates the first admin. The anonymous security checks can also run on their own with `corepack pnpm test:e2e -- tests/e2e/inquiry-security.spec.ts` against a fresh test database.
+
 Before the first run, make sure Docker Desktop is running. The suite starts a fresh PostgreSQL container automatically.
 
 ### Local Portal Starter Content
