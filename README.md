@@ -249,6 +249,11 @@ Set these variables to enable SendGrid SMTP delivery for password resets, welcom
 - `EMAIL_FROM_ADDRESS`
 - `EMAIL_FROM_NAME`
 
+Portal transactional messages set SendGrid's `X-SMTPAPI` click tracking filter
+to disabled, so their links point directly to the destination. This applies to
+password resets and other emails sent through Payload without changing the
+shared SendGrid account setting.
+
 The public reset flow is available at `/forgot-password` and `/reset-password?token=...`.
 Logged-in users can verify their account email from `/me`; self-serve signups start as `unverified` and become `contributor` after verification.
 Legacy profile claims are requested from `/me`; matching unclaimed profiles send a verification link to the legacy `claimEmail` before the profile is attached to the logged-in user and the account is promoted to `member`.
@@ -268,6 +273,13 @@ Set these variables to enable the integration:
 - `LISTMONK_DEFAULT_LIST_IDS`
 - `LISTMONK_FROM_EMAIL`
 - `NEWSLETTER_DEFAULT_TEST_EMAIL`
+
+Newsletter messages are sent by Listmonk. To disable SendGrid link rewriting
+for them, add an `X-SMTPAPI` custom SMTP header in the Listmonk admin settings
+for each SendGrid SMTP server used by the newsletter. Set its value to
+`{"filters":{"clicktrack":{"settings":{"enable":0,"enable_text":false}}}}`.
+Preserve any existing `X-SMTPAPI` settings when adding this filter. Send a
+campaign test email and inspect its links after saving.
 
 ### Inquiry Intake Protection
 
