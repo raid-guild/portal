@@ -44,6 +44,7 @@ import { WikiPages } from './collections/WikiPages'
 import { WikiTopics } from './collections/WikiTopics'
 import { Footer } from './Footer/config'
 import { Header } from './Header/config'
+import { disableSendGridClickTracking } from './email/disableSendGridClickTracking'
 import { plugins } from './plugins'
 import { isS3MediaStorage, mediaS3Config, PORTAL_MEDIA_PREFIX } from './media/storage'
 import { directMediaUploads } from './media/directUpload'
@@ -140,9 +141,17 @@ export default buildConfig({
           port: 587,
           secure: false,
         },
+      }).then((adapter) => ({ payload }) => {
+        const initialized = adapter({ payload })
+        return {
+          ...initialized,
+          sendEmail: (message) => initialized.sendEmail(disableSendGridClickTracking(message)),
+        }
       })
     : undefined,
   db: postgresAdapter({
+    // These internal tables are owned by the inquiry migration, not Payload schema push.
+    tablesFilter: ['!inquiry_rate_limits', '!inquiry_challenge_tokens'],
     pool: {
       connectionString: process.env.DATABASE_URI || '',
     },
