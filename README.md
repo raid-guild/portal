@@ -281,6 +281,11 @@ for each SendGrid SMTP server used by the newsletter. Set its value to
 Preserve any existing `X-SMTPAPI` settings when adding this filter. Send a
 campaign test email and inspect its links after saving.
 
+New portal-post newsletter drafts add `utm_source=raidguild_newsletter`,
+`utm_medium=email`, and `utm_campaign=<post slug>` to links back to the portal.
+Existing query parameters and UTM values are preserved. Regenerate an existing
+draft through the portal to apply these tags to it.
+
 ### Inquiry Intake Protection
 
 Public typed inquiries and the legacy sponsor form require server-verified
