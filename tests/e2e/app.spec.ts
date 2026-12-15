@@ -92,6 +92,52 @@ test('cohort cards use published dates to show the running and next cohorts', ()
   ).toBe(13)
   expect(selectCohortCards([past, cohort(9, 'gathering-interest')], now).next?.id).toBe(9)
 })
+
+test('newsletter links attribute portal visits without changing authored destinations', () => {
+  const links = [
+    '/posts/another?ref=member#details',
+    'https://portal.raidguild.org/posts/authored?utm_source=partner&utm_campaign=launch@TrackLink',
+    'https://example.org/read?ref=member',
+    'mailto:hello@raidguild.org',
+  ]
+  const email = renderPortalPostEmail({
+    portalURL: 'https://portal.raidguild.org',
+    post: {
+      slug: 'the-seams',
+      content: {
+        root: {
+          children: links.map((url) => ({
+            type: 'link',
+            fields: { url },
+            children: [{ type: 'text', text: 'Read more' }],
+          })),
+        },
+      },
+    },
+    subject: 'The seams',
+  })
+  const hrefs = Array.from(email.html.matchAll(/href="([^"]+)"/g), ([, href]) =>
+    href.replace(/&amp;/g, '&'),
+  )
+
+  expect(hrefs).toHaveLength(5)
+  expect(hrefs[0]).toBe(
+    'https://portal.raidguild.org/posts/another?ref=member&utm_source=raidguild_newsletter&utm_medium=email&utm_campaign=the-seams#details@TrackLink',
+  )
+  expect(hrefs[1]).toBe(
+    'https://portal.raidguild.org/posts/authored?utm_source=partner&utm_campaign=launch&utm_medium=email@TrackLink',
+  )
+  expect(hrefs[2]).toBe('https://example.org/read?ref=member@TrackLink')
+  expect(hrefs[3]).toBe('mailto:hello@raidguild.org')
+  expect(hrefs[4]).toBe(
+    'https://portal.raidguild.org/posts/the-seams?utm_source=raidguild_newsletter&utm_medium=email&utm_campaign=the-seams@TrackLink',
+  )
+  expect(email.text).toContain(
+    'https://portal.raidguild.org/posts/the-seams?utm_source=raidguild_newsletter&utm_medium=email&utm_campaign=the-seams',
+  )
+  expect(email.postURL).toBe('https://portal.raidguild.org/posts/the-seams')
+})
+
 const daoWalletTestAccount = privateKeyToAccount(
   '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80',
 )

@@ -23,6 +23,7 @@ type MediaLike = {
 
 type RenderContext = {
   portalURL: string
+  campaign: string
 }
 
 type RenderPortalPostEmailArgs = {
@@ -55,7 +56,8 @@ export const renderPortalPostEmail = ({
   const slug = stringValue(post.slug) || ''
   const postURL = slug ? `${portalURL}/posts/${slug}` : portalURL
   const nodes = post.content?.root?.children || []
-  const context = { portalURL }
+  const context = { portalURL, campaign: slug || 'portal-post' }
+  const emailPostURL = tagPortalURL(postURL, context)
   const chunks: string[] = []
 
   if (preheader) {
@@ -72,11 +74,11 @@ export const renderPortalPostEmail = ({
   )
   chunks.push(renderNodes(nodes, context))
   chunks.push(
-    `<p style="margin:32px 0 0;"><a href="${escapeAttribute(listmonkTrackedURL(postURL))}" style="display:inline-block;background:#d7a846;color:#16110d;padding:13px 18px;text-decoration:none;font-size:13px;font-weight:700;">Open in Portal</a></p>`,
+    `<p style="margin:32px 0 0;"><a href="${escapeAttribute(listmonkTrackedURL(emailPostURL))}" style="display:inline-block;background:#d7a846;color:#16110d;padding:13px 18px;text-decoration:none;font-size:13px;font-weight:700;">Open in Portal</a></p>`,
   )
 
   const html = chunks.filter(Boolean).join('\n')
-  const text = htmlToText(`${subject}\n\n${renderText(nodes)}\n\n${postURL}`)
+  const text = htmlToText(`${subject}\n\n${renderText(nodes)}\n\n${emailPostURL}`)
 
   return { html, postURL, text }
 }
@@ -140,7 +142,7 @@ const renderNode = (node: RichTextNode, context: RenderContext): string => {
       const children = renderNodes(node.children, context).trim() || escapeHTML(url)
       if (!url) return children
 
-      return `<a href="${escapeAttribute(listmonkTrackedURL(url))}" style="color:#d7a846;text-decoration:underline;">${children}</a>`
+      return `<a href="${escapeAttribute(listmonkTrackedURL(tagPortalURL(url, context)))}" style="color:#d7a846;text-decoration:underline;">${children}</a>`
     }
     case 'upload':
       return renderMedia(node.value, context)
@@ -222,7 +224,7 @@ const renderInteractiveEmbed = (block: Record<string, unknown>, context: RenderC
 <div style="margin:22px 0;padding:18px;background:#25211d;border:1px solid #3b3328;color:#f6efe2;">
   <p style="margin:0 0 8px;font-size:18px;font-weight:700;">${escapeHTML(title)}</p>
   ${caption ? `<p style="margin:0 0 14px;color:#b8ad9b;font-size:14px;line-height:1.5;">${escapeHTML(caption)}</p>` : ''}
-  <a href="${escapeAttribute(listmonkTrackedURL(url))}" style="color:#d7a846;text-decoration:underline;">Open interactive artifact</a>
+  <a href="${escapeAttribute(listmonkTrackedURL(tagPortalURL(url, context)))}" style="color:#d7a846;text-decoration:underline;">Open interactive artifact</a>
 </div>`.trim()
 }
 
@@ -288,6 +290,31 @@ const absoluteURL = (value: string | undefined, baseURL: string): string => {
     return new URL(value, baseURL).toString()
   } catch {
     return ''
+  }
+}
+
+const tagPortalURL = (value: string, context: RenderContext): string => {
+  const hasTrackLink = value.endsWith('@TrackLink')
+  const destination = hasTrackLink ? value.slice(0, -'@TrackLink'.length) : value
+
+  try {
+    const url = new URL(destination, context.portalURL)
+    if (!['http:', 'https:'].includes(url.protocol)) return value
+    if (url.origin !== new URL(context.portalURL).origin) return value
+
+    const tags = {
+      utm_source: 'raidguild_newsletter',
+      utm_medium: 'email',
+      utm_campaign: context.campaign,
+    }
+
+    for (const [name, tag] of Object.entries(tags)) {
+      if (!url.searchParams.has(name)) url.searchParams.set(name, tag)
+    }
+
+    return `${url.toString()}${hasTrackLink ? '@TrackLink' : ''}`
+  } catch {
+    return value
   }
 }
 
