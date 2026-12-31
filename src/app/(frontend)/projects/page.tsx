@@ -143,7 +143,10 @@ export default async function ProjectsPage({ searchParams: searchParamsPromise }
 }
 
 export const metadata: Metadata = {
-  title: 'Projects',
+  alternates: { canonical: 'https://portal.raidguild.org/projects' },
+  title: 'Project Spikes | RaidGuild Portal',
+  description:
+    'Explore RaidGuild project spikes: see what is being built, meet the contributors, and find a way to get involved.',
 }
 
 const ProjectCoverImage: React.FC<{

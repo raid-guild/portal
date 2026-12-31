@@ -62,7 +62,10 @@ export default async function ModulesPage() {
 }
 
 export const metadata: Metadata = {
-  title: 'Modules',
+  alternates: { canonical: 'https://portal.raidguild.org/modules' },
+  title: 'Community Tools & Modules | RaidGuild Portal',
+  description:
+    'Explore experimental RaidGuild Portal tools, including a graph of member skills, roles, and profiles. A verified account is required to open modules.',
 }
 
 const ModulesTeaser = () => (
