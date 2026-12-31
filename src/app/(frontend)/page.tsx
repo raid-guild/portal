@@ -72,6 +72,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const copy = await getBriefPublicPageCopy()
 
   return {
+    alternates: { canonical: 'https://portal.raidguild.org/' },
     description: copy.seoDescription,
     openGraph: mergeOpenGraph({
       description: copy.seoDescription,

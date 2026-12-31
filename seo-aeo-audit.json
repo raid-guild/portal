@@ -1,0 +1,21 @@
+{
+  "outcome": "blocked",
+  "scope": "Metadata only for public /, /projects, /modules, /wiki",
+  "contentHash": "346245796484e5b83fc58eca495224afb900b169bbfb46a8e603258633a5c304",
+  "hashAlgorithm": "sha256(sorted source path + NUL + bytes + NUL)",
+  "sourceHashes": {
+    "src/app/(frontend)/modules/page.tsx": "9b2363f1d9b4c37055e0564529256f8d281cdbf49f5bfec618b738fe4cc04266",
+    "src/app/(frontend)/page.tsx": "b697c7b1f8b2b34cf134e66cc6b1e3c291699ba658fecea4b6fc9e45fa0b86cb",
+    "src/app/(frontend)/projects/page.tsx": "519db7fbe4dfd706451f14cb9a18fedd34315ffca77e6c1f4d51e6c15388e6b0",
+    "src/app/(frontend)/wiki/page.tsx": "bb6e6e60ceb5f64895f39ead8e15f6be2bd93a9c3b16d70d8ff57cba13718012"
+  },
+  "checks": [
+    { "check": "source canonical and route title/description declarations", "outcome": "pass", "evidence": "node --test tests/public-metadata-source.test.mjs: 4/4 passed" },
+    { "check": "diff whitespace", "outcome": "pass", "evidence": "git diff --check" },
+    { "check": "accuracy", "outcome": "pass", "evidence": "Projects describes collaboration; wiki describes reviewed topic pages; modules describes public graph teaser and verified-account access. Home preserves CMS-controlled title/description." },
+    { "check": "rendered HTML and end-to-end behavior", "outcome": "blocked", "severity": "blocking", "evidence": "Docker executable unavailable; dependencies not installed. Mandatory Docker PostgreSQL E2E flow not run." },
+    { "check": "body, images, schema, dates and CTA changes", "outcome": "not_applicable", "reason": "Unchanged in this metadata-only patch." }
+  ],
+  "blockers": ["Run required corepack pnpm test:e2e in a Docker-enabled environment and inspect rendered public HTML before live publication."],
+  "warnings": ["Source tests do not prove emitted HTML, live deployment, indexing, or AI-search visibility.", "Canonicals are defined only on four route modules, not a global rule for private/admin or arbitrary filtered URLs."]
+}

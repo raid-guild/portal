@@ -140,6 +140,9 @@ const formatDate = (date?: string | null) => {
 
 export function generateMetadata(): Metadata {
   return {
-    title: 'RaidGuild Portal Wiki',
+    alternates: { canonical: 'https://portal.raidguild.org/wiki' },
+    title: 'Community Knowledge Wiki | RaidGuild Portal',
+    description:
+      'Explore reviewed RaidGuild topic pages grounded in community sessions, posts, projects, and source-backed knowledge.',
   }
 }
