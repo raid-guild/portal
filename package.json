@@ -54,6 +54,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cross-env": "^7.0.3",
+    "file-type": "21.3.4",
     "graphql": "^16.9.0",
     "jsonwebtoken": "9.0.2",
     "lucide-react": "^0.378.0",

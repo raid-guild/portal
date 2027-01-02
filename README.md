@@ -147,14 +147,19 @@ that namespace while normal media metadata remains publicly readable. The
 default `MEDIA_STORAGE=local` keeps development and the old volume working.
 `MEDIA_S3_FORCE_PATH_STYLE=true` is available for endpoints that require it.
 
-For browser uploads to S3, allow the Portal admin origin in the bucket's CORS
-configuration with the `PUT` method and `Content-Type` request header. Preserve
-the bucket's other CORS rules because the bucket is shared. After CORS is in
-place, set `MEDIA_DIRECT_UPLOADS=true` on that Portal service. The admin upload
-form then sends file bytes to S3 using a short-lived signed URL and saves the
-Media record through Payload. Failed authorization or S3 transfers display an
-error in the admin form so the upload can be retried. Payload still reads the
-uploaded object when it creates the Media record and image sizes.
+Upload media through Portal's multipart form or API. Portal validates the file signature,
+extension, and MIME type before sending it to S3 or saving it locally. The supported
+formats are PNG, JPEG, AVIF, GIF, WebP, TIFF, MP4, WebM, MP3, M4A, WAV, FLAC, and Ogg.
+Raster uploads may be up to 25 MiB and 40 megapixels. Audio and video uploads may
+be up to 250 MiB. Files that exceed the platform's request body limit should use
+an external media URL. Direct browser PUTs to S3 and the legacy
+`MEDIA_DIRECT_UPLOADS` flag are retired. Upload the original file again to
+duplicate a media item or change its crop.
+
+Portal delivers supported media with a sandbox policy and MIME sniffing disabled.
+Existing SVG, Markdown, JSON, and plain-text media can be downloaded as attachments
+when their filename and type match. Unsupported legacy types are unavailable.
+Use repository static assets for developer-managed illustrations and documentation.
 
 For the volume-to-bucket cutover, deploy the additive media-prefix migration
 and storage-capable code to both services with `MEDIA_STORAGE=local`. Set

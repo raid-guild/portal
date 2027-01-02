@@ -39,67 +39,6 @@ test.beforeAll(async ({ request }) => {
   expect(registration.ok()).toBe(true)
 })
 
-test('direct browser upload saves distinct media files and reports denied authorization', async ({
-  request,
-}) => {
-  test.skip(
-    !isolated || process.env.MEDIA_DIRECT_UPLOADS !== 'true',
-    'Requires isolated direct S3 uploads',
-  )
-  const anonymous = await request.post('/api/portal-media-direct-upload', {
-    data: { collectionSlug: 'media', filename: 'sample.txt', filesize: 4, mimeType: 'text/plain' },
-  })
-  expect(anonymous.status()).toBe(403)
-
-  const login = await request.post('/api/users/login', {
-    data: { email: adminEmail, password: adminPassword },
-  })
-  expect(login.status()).toBe(200)
-
-  const ids: number[] = []
-  const filenames: string[] = []
-  try {
-    for (const content of ['first', 'second']) {
-      const authorization = await request.post('/api/portal-media-direct-upload', {
-        data: {
-          collectionSlug: 'media',
-          filename: 'same-name.txt',
-          filesize: Buffer.byteLength(content),
-          mimeType: 'text/plain',
-        },
-      })
-      expect(authorization.status()).toBe(200)
-      const { filename, token, url } = await authorization.json()
-      filenames.push(filename)
-      const put = await request.put(url, {
-        data: content,
-        headers: { 'Content-Type': 'text/plain' },
-      })
-      expect(put.ok()).toBe(true)
-      const saved = await request.post('/api/media', {
-        multipart: {
-          file: JSON.stringify({
-            collectionSlug: 'media',
-            filename,
-            size: Buffer.byteLength(content),
-            mimeType: 'text/plain',
-            clientUploadContext: { prefix: 'portal/media', token },
-          }),
-          _payload: JSON.stringify({ alt: content }),
-        },
-      })
-      expect(saved.status()).toBe(201)
-      const media = (await saved.json()).doc
-      ids.push(media.id)
-      expect(media.prefix).toBe('portal/media')
-      expect(await (await request.get(`/api/media/file/${filename}`)).text()).toBe(content)
-    }
-    expect(filenames[0]).not.toBe(filenames[1])
-  } finally {
-    for (const id of ids) await request.delete(`/api/media/${id}`)
-  }
-})
-
 test('S3 storage pause denies authenticated writes while media remains readable', async ({
   request,
 }) => {
@@ -118,6 +57,9 @@ test('S3 storage pause denies authenticated writes while media remains readable'
     },
   })
   expect(upload.status()).toBe(403)
+  expect((await request.patch('/api/media/1', { data: { alt: 'Blocked' } })).status()).toBe(403)
+  expect((await request.delete('/api/media/1')).status()).toBe(403)
+  expect((await request.post('/api/portal-media-direct-upload', { data: {} })).status()).toBe(404)
 })
 
 test('S3 storage isolates Portal media, serves sizes and ranges, and permits authorized lifecycle', async ({
@@ -159,14 +101,15 @@ test('S3 storage isolates Portal media, serves sizes and ranges, and permits aut
     const upload = await request.post('/api/media', {
       multipart: {
         file: { name: filename, mimeType: 'image/png', buffer: image },
-        alt: 'S3 integration test',
-        prefix: 'other-app', // A submitted prefix must never leave Portal's namespace.
+        // A submitted prefix must never leave Portal's namespace.
+        _payload: JSON.stringify({ alt: 'S3 integration test', prefix: 'other-app' }),
       },
     })
     expect(upload.status()).toBe(201)
     const { doc } = await upload.json()
     uploadedID = doc.id
     expect(doc.prefix).toBe('portal/media')
+    expect(doc.alt).toBe('S3 integration test')
     const originalURL = doc.url as string
     const thumbnailURL = doc.sizes.thumbnail.url as string
     expect(originalURL).toContain('prefix=portal%2Fmedia')
@@ -175,6 +118,12 @@ test('S3 storage isolates Portal media, serves sizes and ranges, and permits aut
     const original = await request.get(originalURL)
     expect(original.status()).toBe(200)
     expect(await original.body()).toEqual(image)
+    expect(original.headers()['x-content-type-options']).toBe('nosniff')
+    expect(original.headers()['content-security-policy']).toContain('sandbox')
+    const head = await request.head(originalURL)
+    expect(head.status()).toBe(200)
+    expect(head.headers()['content-length']).toBe(String(image.length))
+    expect((await head.body()).length).toBe(0)
     const optimized = await request.get(
       `/_next/image?url=${encodeURIComponent(originalURL)}&w=640&q=75`,
     )
@@ -236,6 +185,28 @@ test('S3 storage isolates Portal media, serves sizes and ranges, and permits aut
     const legacy = await request.get(`/media/${filename}`, { maxRedirects: 0 })
     expect(legacy.status()).toBe(307)
     expect(legacy.headers().location).toBe(`/api/media/file/${filename}`)
+
+    // Simulate an existing incompatible object in the isolated bucket. Even
+    // when the filename and S3 type agree, the handler checks the file signature.
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: 'regular text',
+        ContentType: 'image/png',
+      }),
+    )
+    expect((await request.get(originalURL)).status()).toBe(404)
+    expect((await request.get(`/media/${filename}`)).status()).toBe(404)
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: image,
+        ContentType: 'application/xhtml+xml',
+      }),
+    )
+    expect((await request.get(originalURL)).status()).toBe(404)
 
     const deleted = await request.delete(`/api/media/${doc.id}`)
     expect(deleted.status()).toBe(200)

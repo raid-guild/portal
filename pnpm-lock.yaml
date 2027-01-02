@@ -71,6 +71,9 @@ importers:
       cross-env:
         specifier: ^7.0.3
         version: 7.0.3
+      file-type:
+        specifier: 21.3.4
+        version: 21.3.4
       graphql:
         specifier: ^16.9.0
         version: 16.9.0

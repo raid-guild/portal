@@ -23,5 +23,15 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  // Match the public pages that negotiate Markdown. API requests must bypass
+  // the proxy so Next does not buffer and truncate their multipart bodies.
+  matcher: [
+    '/',
+    '/posts/:slug?',
+    '/projects/:slug?',
+    '/cohorts/:slug?',
+    '/wiki/:slug?',
+    '/threads/:slug?',
+    '/events/:slug?',
+  ],
 }
