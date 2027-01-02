@@ -97,7 +97,7 @@ test('header deadline does not abort a slow response body', async () => {
           }, 35)
         },
       })
-      return new Response(body, { status: 200 })
+      return new Response(body, { status: 200, headers: { 'content-type': 'video/mp4' } })
     }
 
     const response = await fetchFallbackMedia(

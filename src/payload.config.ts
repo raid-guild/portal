@@ -47,7 +47,8 @@ import { Header } from './Header/config'
 import { disableSendGridClickTracking } from './email/disableSendGridClickTracking'
 import { plugins } from './plugins'
 import { isS3MediaStorage, mediaS3Config, PORTAL_MEDIA_PREFIX } from './media/storage'
-import { directMediaUploads } from './media/directUpload'
+import { protectedMediaDelivery } from './media/delivery'
+import { maximumUploadBytes } from './media/policy'
 import { defaultLexical } from '@/fields/defaultLexical'
 import { getServerSideURL } from './utilities/getURL'
 
@@ -86,6 +87,8 @@ const getPortalOpsSkillResponse = async () => {
 }
 
 export default buildConfig({
+  // Limit the buffered file before validation and reject truncated media in the upload hook.
+  bodyParser: { limits: { files: 1, fileSize: maximumUploadBytes + 1, parts: 32 } },
   admin: {
     components: {
       // The `BeforeLogin` component renders a message that you see while logging into your admin panel.
@@ -210,7 +213,7 @@ export default buildConfig({
           }
         : {},
     }),
-    directMediaUploads,
+    protectedMediaDelivery,
   ],
   endpoints: [
     {
