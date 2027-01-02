@@ -16,7 +16,7 @@ type StoreClient = {
   }>
   release: (destroy?: boolean) => void
 }
-type StorePool = { connect: () => Promise<StoreClient> }
+export type RateLimitPool = { connect: () => Promise<StoreClient> }
 type ProtectionConfig = {
   secret: string
   windowSeconds: number
@@ -115,7 +115,7 @@ export function inquiryPrivacyKey(
 // Payload opens request transactions before collection hooks. A separate bounded
 // pool prevents those transactions from starving the protection reservations.
 let protectionPool: pg.Pool | undefined
-function inquiryStore(): StorePool {
+function inquiryStore(): RateLimitPool {
   if (!protectionPool) {
     protectionPool = new pg.Pool({
       connectionString: process.env.DATABASE_URI,
@@ -127,16 +127,17 @@ function inquiryStore(): StorePool {
     // An idle-client error must not crash the server or expose connection data.
     protectionPool.on('error', () => {})
   }
-  return protectionPool as unknown as StorePool
+  return protectionPool as unknown as RateLimitPool
 }
 
 async function withStore<T>(
   req: PayloadRequest,
   operation: (client: StoreClient) => Promise<T>,
-  suppliedPool?: StorePool | null,
+  suppliedPool?: RateLimitPool | null,
+  onUnavailable = unavailable,
 ): Promise<T> {
   const pool = suppliedPool === undefined ? inquiryStore() : suppliedPool
-  if (!pool) return unavailable(req)
+  if (!pool) return onUnavailable(req)
   let expired = false
   let timeout: ReturnType<typeof setTimeout> | undefined
   let client: StoreClient | undefined
@@ -166,7 +167,7 @@ async function withStore<T>(
     if (error instanceof APIError) throw error
     destroy = true
     // Do not log tokens, addresses, emails, query parameters, or provider bodies.
-    return unavailable(req)
+    return onUnavailable(req)
   } finally {
     clearTimeout(timeout)
     client?.release(destroy)
@@ -177,18 +178,57 @@ export async function consumeInquiryLimits(
   req: PayloadRequest,
   email: string,
   config: Pick<ProtectionConfig, 'secret' | 'windowSeconds' | 'ipMax' | 'emailMax'>,
-  suppliedPool?: StorePool | null,
+  suppliedPool?: RateLimitPool | null,
 ): Promise<void> {
-  const ipKey = inquiryPrivacyKey(config.secret, 'ip', inquiryClientIP(req.headers))
-  const emailKey = inquiryPrivacyKey(config.secret, 'email', email)
+  await consumeRateLimitBuckets(
+    req,
+    {
+      sourceKey: inquiryPrivacyKey(config.secret, 'ip', inquiryClientIP(req.headers)),
+      subjectKey: inquiryPrivacyKey(config.secret, 'email', email),
+      sourceMax: config.ipMax,
+      subjectMax: config.emailMax,
+      windowSeconds: config.windowSeconds,
+    },
+    {
+      unavailable,
+      exceeded: (request, retryAfter) => {
+        request.responseHeaders ??= new Headers()
+        request.responseHeaders.set('Retry-After', String(retryAfter))
+        throw new APIError(
+          'Too many inquiry attempts. Please wait before trying again.',
+          429,
+          { code: 'inquiry-rate-limit', retryAfter },
+          true,
+        )
+      },
+    },
+    suppliedPool,
+  )
+}
+
+export async function consumeRateLimitBuckets(
+  req: PayloadRequest,
+  buckets: {
+    sourceKey: string
+    subjectKey: string
+    sourceMax: number
+    subjectMax: number
+    windowSeconds: number
+  },
+  errors: {
+    unavailable: (req: PayloadRequest) => never
+    exceeded: (req: PayloadRequest, retryAfter: number) => never
+  },
+  suppliedPool?: RateLimitPool | null,
+): Promise<void> {
   await withStore(
     req,
     async (client) => {
-      // Limit cleanup work per request. An operator can also run expiry deletes
-      // periodically so idle deployments do not retain expired pseudonymous keys.
+      // Bound cleanup work per request and skip rows reserved by concurrent requests.
       await client.query({
-        text: `DELETE FROM inquiry_rate_limits WHERE expires_at <= NOW() AND bucket_key IN
-        (SELECT bucket_key FROM inquiry_rate_limits WHERE expires_at <= NOW() ORDER BY expires_at LIMIT 100)`,
+        text: `DELETE FROM inquiry_rate_limits WHERE bucket_key IN
+        (SELECT bucket_key FROM inquiry_rate_limits WHERE expires_at <= NOW()
+         ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED)`,
         query_timeout: STORE_TIMEOUT_MS,
       })
       const result = await client.query({
@@ -204,32 +244,23 @@ export async function consumeInquiryLimits(
           CEIL(EXTRACT(EPOCH FROM (expires_at - NOW())))::int AS retry_after,
           CASE WHEN bucket_key = $1 THEN $5::int ELSE $6::int END AS maximum`,
         values: [
-          ipKey,
-          emailKey,
-          config.windowSeconds,
-          Math.max(config.ipMax, config.emailMax) + 1,
-          config.ipMax,
-          config.emailMax,
+          buckets.sourceKey,
+          buckets.subjectKey,
+          buckets.windowSeconds,
+          Math.max(buckets.sourceMax, buckets.subjectMax) + 1,
+          buckets.sourceMax,
+          buckets.subjectMax,
         ],
         query_timeout: STORE_TIMEOUT_MS,
       })
       const exceeded = result.rows.filter((row) => Number(row.attempts) > Number(row.maximum))
       if (exceeded.length) {
         const retryAfter = Math.max(1, ...exceeded.map((row) => Number(row.retry_after)))
-        req.responseHeaders ??= new Headers()
-        req.responseHeaders.set('Retry-After', String(retryAfter))
-        throw new APIError(
-          'Too many inquiry attempts. Please wait before trying again.',
-          429,
-          {
-            code: 'inquiry-rate-limit',
-            retryAfter,
-          },
-          true,
-        )
+        errors.exceeded(req, retryAfter)
       }
     },
     suppliedPool,
+    errors.unavailable,
   )
 }
 
@@ -263,7 +294,7 @@ export async function enforceInquiryAbuse(
   req: PayloadRequest,
   email: string,
   token: unknown,
-  suppliedPool?: StorePool | null,
+  suppliedPool?: RateLimitPool | null,
 ): Promise<void> {
   if (
     process.env.INQUIRY_PROTECTION_MODE === 'development' &&

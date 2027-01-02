@@ -234,6 +234,10 @@ It also creates a `local-admin` profile and two sessions hosted by that profile:
 - `Local Artifact Upload Test - Past Session`
 - `Local Host Planning Session - Future Session`
 
+Portal limits sign-in and account recovery attempts across replicas using the
+PostgreSQL counters installed by the inquiry protection migration. See
+[Authentication protection](./docs/auth-protection.md) for limits and deployment setup.
+
 Use `corepack pnpm db:reset:local:seed` for a fresh local reset, migration, and
 seed in one command. The seed script also refuses non-local database hosts.
 Pass `-- --skip-admin` to avoid creating the local admin account, or `-- --full`

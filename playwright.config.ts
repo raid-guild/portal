@@ -43,6 +43,8 @@ export default defineConfig({
       PORT: String(port),
       // Local E2E must not use runtime service credentials to send mail or hooks.
       SENDGRID_API_KEY: '',
+      AUTH_RATE_LIMIT_SECRET: 'e2e-auth-secret-at-least-32-characters',
+      AUTH_TRUSTED_IP_HEADER: 'x-e2e-client-ip',
       PRISM_AGENT_API_BASE_URL: '',
       PRISM_AGENT_SERVICE_TOKEN: '',
       LISTMONK_URL: '',
