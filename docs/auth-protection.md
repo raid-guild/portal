@@ -26,6 +26,22 @@ access or header spoofing is possible. Missing or invalid values enter a shared
 fallback bucket, so a spike in unidentified traffic may temporarily throttle
 other unidentified requests. Account quotas apply across sources.
 
-Profile queries support a user ID lookup. Private user fields are unavailable
-for filtering and sorting through the profile relationship. Reset tokens and reset expiry fields have explicit read protection on the Users
-collection. Payload reserves password hashes and salts internally.
+## User relationships
+
+User relationships accept filters and sorts by relationship ID. The same policy
+applies when the requested path reaches a user through another collection. The
+guard runs before collections execute caller-supplied filters, sorting, counts,
+distinct queries, version queries, join options or bulk operations. It derives
+relationship paths from the sanitized Payload schema and includes internal and
+plugin collections.
+
+REST relationship population returns user IDs at every depth. Explicit public
+projections such as post bylines continue to select the fields they need.
+Direct user reads and GraphQL's user resolvers retain the existing self and
+administrator access rules. Authentication internals are unavailable as query
+fields or caller-supplied recovery data. Payload's password and recovery
+operations retain access through the database adapter.
+
+The authorization integration test covers the user relationships, nested paths,
+versions, a public ID lookup, direct administrator reads and normal password
+recovery with a synthetic account.

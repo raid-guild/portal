@@ -1,4 +1,4 @@
-import { APIError, type CollectionConfig, type FieldAccess, type Where } from 'payload'
+import type { CollectionConfig, FieldAccess } from 'payload'
 
 import { authenticated } from '@/access/authenticated'
 import { ownProfileOrAdmin, privateProfileField, publicProfilesOrOwner } from '@/access/profiles'
@@ -6,21 +6,6 @@ import { admins, adminsFieldAccess, isAdmin } from '@/access/roles'
 
 const handlePattern = /^[a-z0-9_-]+$/i
 const internalProfileField: FieldAccess = () => false
-
-function isRelatedUserField(path: string): boolean {
-  const normalized = path.trim().replace(/^-/, '').replaceAll('__', '.')
-  return normalized.startsWith('user.') && normalized !== 'user.id'
-}
-
-function filtersRelatedUser(where: Where | undefined): boolean {
-  return Object.entries(where ?? {}).some(([path, value]) => {
-    const operator = path.toLowerCase()
-    if ((operator === 'and' || operator === 'or') && Array.isArray(value)) {
-      return value.some(filtersRelatedUser)
-    }
-    return isRelatedUserField(path)
-  })
-}
 
 export const Profiles: CollectionConfig = {
   slug: 'profiles',
@@ -332,22 +317,6 @@ export const Profiles: CollectionConfig = {
     },
   ],
   hooks: {
-    beforeOperation: [
-      ({ args, overrideAccess }) => {
-        if (overrideAccess) return
-        const where = 'where' in args ? args.where : undefined
-        const sort = 'sort' in args ? args.sort : undefined
-        const sortPaths = Array.isArray(sort) ? sort : (sort ?? '').split(',')
-        if (filtersRelatedUser(where) || sortPaths.some(isRelatedUserField)) {
-          throw new APIError(
-            'Profile queries can filter or sort by user ID only.',
-            400,
-            undefined,
-            true,
-          )
-        }
-      },
-    ],
     beforeChange: [
       ({ context, data, originalDoc }) => {
         if (context.walletVerification || data.walletAddress === undefined) return data

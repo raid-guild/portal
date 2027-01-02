@@ -51,6 +51,7 @@ import { protectedMediaDelivery } from './media/delivery'
 import { maximumUploadBytes } from './media/policy'
 import { defaultLexical } from '@/fields/defaultLexical'
 import { getServerSideURL } from './utilities/getURL'
+import { protectUserRelationships } from './utilities/protectUserRelationships'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -248,4 +249,4 @@ export default buildConfig({
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
-})
+}).then(protectUserRelationships)

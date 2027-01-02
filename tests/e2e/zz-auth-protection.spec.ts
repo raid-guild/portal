@@ -3,7 +3,15 @@ import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import pg from 'pg'
 
+import { getDirectoryRoles } from '../../src/access/roles'
 import { adminEmail, adminPassword, databaseURL, postgresDb } from './env'
+
+test('member directory exposes only membership and contributor roles', () => {
+  expect(
+    getDirectoryRoles(['admin', 'member', 'editor', 'agent', 'contributor', 'unverified']),
+  ).toEqual(['member', 'contributor'])
+  expect(getDirectoryRoles(null)).toEqual([])
+})
 
 test('Portal enforces unlock access, validates resets and persists authentication limits', async ({
   request,
@@ -93,9 +101,65 @@ test('Portal enforces unlock access, validates resets and persists authenticatio
       })
       expect(privateFilter.status()).toBe(400)
       expect((await privateFilter.json()).errors?.[0]?.message).toBe(
-        'Profile queries can filter or sort by user ID only.',
+        'User relationships can be queried by ID only.',
       )
     }
+
+    // The same policy applies across collections and the paths through them.
+    const userRelationships = [
+      ['contentReactions', 'user'],
+      ['dailyBriefs', 'authors'],
+      ['dailyEngagements', 'user'],
+      ['dailyEngagements', 'commentApprovedBy'],
+      ['feedbackSubmissions', 'submittedBy'],
+      ['inquiries', 'submitterUser'],
+      ['newsletterCampaigns', 'createdBy'],
+      ['newsletterCampaigns', 'updatedBy'],
+      ['notificationPreferences', 'user'],
+      ['notifications', 'recipient'],
+      ['pointEvents', 'recipient'],
+      ['pointEvents', 'issuedBy'],
+      ['posts', 'authors'],
+      ['profileBadges', 'awardedByUser'],
+      ['profiles', 'user'],
+      ['spotlights', 'createdBy'],
+      ['wikiTopics', 'generatedBy'],
+      ['profileBadges', 'profiles.user'],
+      ['newsletterCampaigns', 'post.authors'],
+    ]
+    for (const [collection, path] of userRelationships) {
+      const denied = await client.get(`/api/${collection}`, {
+        params: { sort: `${path}.name` },
+      })
+      expect(denied.status(), `${collection} ${path}`).toBe(400)
+      expect((await denied.json()).errors?.[0]?.message).toBe(
+        'User relationships can be queried by ID only.',
+      )
+    }
+
+    const countDenied = await client.get('/api/profiles/count', {
+      params: { 'where[user.name][equals]': 'An example user' },
+    })
+    expect(countDenied.status()).toBe(400)
+
+    const versionDenied = await request.get('/api/posts/versions', {
+      params: { sort: 'version.authors.name' },
+    })
+    expect(versionDenied.status()).toBe(400)
+
+    const adminProfile = await request.get(`/api/profiles/${profileID}`, {
+      params: { depth: 2 },
+    })
+    expect(adminProfile.ok()).toBeTruthy()
+    expect((await adminProfile.json()).user).toBe(id)
+
+    const directUser = await request.get(`/api/users/${id}`)
+    expect((await directUser.json()).email).toBe(email)
+
+    const recoveryFieldWrite = await request.patch(`/api/users/${id}`, {
+      data: { resetPasswordExpiration: '2027-01-01T00:00:00.000Z' },
+    })
+    expect(recoveryFieldWrite.status()).toBe(400)
 
     const recovery = await client.post('/api/users/forgot-password', { data: { email } })
     expect(recovery.status()).toBe(200)
@@ -106,6 +170,10 @@ test('Portal enforces unlock access, validates resets and persists authenticatio
     ])
     const token = rows[0].reset_password_token as string
     expect(token).toMatch(/^[a-f0-9]{40}$/)
+    const directUserDuringRecovery = await request.get(`/api/users/${id}`)
+    const userDuringRecovery = await directUserDuringRecovery.json()
+    expect(userDuringRecovery).not.toHaveProperty('resetPasswordToken')
+    expect(userDuringRecovery).not.toHaveProperty('resetPasswordExpiration')
 
     const invalidReset = await client.post('/api/users/reset-password', {
       data: { token: 'invalid-token', password: replacement },

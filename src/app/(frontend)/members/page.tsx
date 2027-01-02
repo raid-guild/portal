@@ -7,7 +7,7 @@ import configPromise from '@payload-config'
 import { getPayload, type Payload, type Where } from 'payload'
 
 import { getCurrentUser } from '@/utilities/getCurrentUser'
-import { hasVerifiedAccount } from '@/access/roles'
+import { getDirectoryRoles, hasVerifiedAccount } from '@/access/roles'
 import { PageRange } from '@/components/PageRange'
 import { VerifyAccountNotice } from '../_components/VerifyAccountNotice'
 import {
@@ -177,6 +177,25 @@ const getMemberProfiles = async (
   })
 
   const profileIDs = result.docs.map((profile) => profile.id)
+  const relatedUserID = (profile: (typeof result.docs)[number]) =>
+    typeof profile.user === 'object' ? profile.user?.id : profile.user
+  const userIDs = result.docs.flatMap((profile) => {
+    const id = relatedUserID(profile)
+    return id == null ? [] : [id]
+  })
+  const accountRoles = userIDs.length
+    ? await payload.find({
+        collection: 'users',
+        depth: 0,
+        overrideAccess: true,
+        pagination: false,
+        select: { roles: true },
+        where: { id: { in: userIDs } },
+      })
+    : { docs: [] }
+  const rolesByUser = new Map<number, string[]>(
+    accountRoles.docs.map((account) => [account.id, getDirectoryRoles(account.roles)] as const),
+  )
   const badgesByProfile = await getBadgeSummariesByProfile({
     payload,
     profileIDs,
@@ -185,8 +204,8 @@ const getMemberProfiles = async (
 
   return {
     docs: result.docs.map((profile) => {
-      const user = typeof profile.user === 'object' ? profile.user : null
-      const authRoles = Array.isArray(user?.roles) ? user.roles : []
+      const userID = relatedUserID(profile)
+      const authRoles = userID == null ? [] : (rolesByUser.get(userID) ?? [])
 
       return {
         authRoles,

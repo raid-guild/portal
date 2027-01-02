@@ -24,7 +24,7 @@ export const dispatchNotificationEmails = async ({
   const normalizedLimit = Math.min(Math.max(Math.floor(limit), 1), 100)
   const pending = await req.payload.find({
     collection: 'notifications',
-    depth: 1,
+    depth: 0,
     limit: normalizedLimit,
     overrideAccess: true,
     req,
@@ -61,20 +61,34 @@ export const dispatchNotificationEmails = async ({
   }
 
   for (const notification of pending.docs) {
-    const recipient =
-      typeof notification.recipient === 'object' ? notification.recipient : undefined
-
-    if (!canEmailRecipient(recipient)) {
-      await markNotificationEmailSkipped({
-        error: 'Recipient email is missing or unverified.',
-        notification,
-        req,
-      })
-      result.skipped += 1
-      continue
-    }
+    const recipientID =
+      typeof notification.recipient === 'object'
+        ? notification.recipient?.id
+        : notification.recipient
 
     try {
+      const recipient = recipientID
+        ? await req.payload.findByID({
+            collection: 'users',
+            id: recipientID,
+            depth: 0,
+            disableErrors: true,
+            overrideAccess: true,
+            req,
+            select: { email: true, emailVerifiedAt: true },
+          })
+        : undefined
+
+      if (!canEmailRecipient(recipient)) {
+        await markNotificationEmailSkipped({
+          error: 'Recipient email is missing or unverified.',
+          notification,
+          req,
+        })
+        result.skipped += 1
+        continue
+      }
+
       await req.payload.sendEmail({
         html: renderNotificationEmail(notification),
         subject: notification.title,
@@ -123,7 +137,11 @@ export const dispatchNotificationEmails = async ({
   }
 }
 
-const canEmailRecipient = (recipient?: User): recipient is User & { email: string } =>
+type RecipientEmail = Pick<User, 'email' | 'emailVerifiedAt'>
+
+const canEmailRecipient = (
+  recipient?: RecipientEmail | null,
+): recipient is RecipientEmail & { email: string } =>
   Boolean(recipient?.email && recipient.emailVerifiedAt)
 
 const markNotificationEmailSkipped = async ({

@@ -28,6 +28,9 @@ export const getUserRoles = (user: UserWithRoles | null | undefined): AuthRole[]
   return []
 }
 
+export const getDirectoryRoles = (roles: UserWithRoles['roles']) =>
+  (roles ?? []).filter((role) => role === 'member' || role === 'contributor')
+
 export const hasRole = (
   user: UserWithRoles | null | undefined,
   roles: AuthRole | AuthRole[],

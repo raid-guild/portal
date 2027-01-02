@@ -50,8 +50,16 @@ export const Users: CollectionConfig = {
   fields: [
     // Hidden fields also need explicit read access because queries can traverse
     // relationships. Payload's internal auth operations use its database adapter.
-    { name: 'resetPasswordToken', type: 'text', access: { read: () => false } },
-    { name: 'resetPasswordExpiration', type: 'date', access: { read: () => false } },
+    {
+      name: 'resetPasswordToken',
+      type: 'text',
+      access: { create: () => false, read: () => false, update: () => false },
+    },
+    {
+      name: 'resetPasswordExpiration',
+      type: 'date',
+      access: { create: () => false, read: () => false, update: () => false },
+    },
     {
       name: 'name',
       type: 'text',
